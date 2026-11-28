@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@theme inline {
+  --color-paper:var(--paper); --color-ink:var(--ink); --color-card:var(--card); --color-mute:var(--mute);
+  --color-cobalt:var(--cobalt); --color-oncobalt:var(--oncobalt); --color-amber:#F2B134;
+  --font-display:"Bricolage Grotesque",system-ui,sans-serif; --font-body:"IBM Plex Sans",system-ui,sans-serif;
+}
+:root{--paper:#EEF1F4;--ink:#14213D;--card:#fff;--mute:#5B6478;--cobalt:#2F4BFF;--oncobalt:#fff;color-scheme:light}
+:root[data-theme="dark"]{--paper:#0E1424;--ink:#E8ECF5;--card:#172036;--mute:#9AA5BD;--cobalt:#7C91FF;--oncobalt:#0E1424;color-scheme:dark}
+body{background:var(--paper);color:var(--ink);font-family:var(--font-body);line-height:1.6;transition:background .3s,color .3s}
+:focus-visible{outline:3px solid var(--cobalt);outline-offset:3px}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.bar{transform-origin:left;animation:grow 1.4s cubic-bezier(.2,.7,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(.6em)}to{opacity:1;transform:none}}
+.word{display:inline-block;opacity:0;animation:rise .8s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+.pop{opacity:0;transform-box:fill-box;transform-origin:center;animation:pop .6s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes flow{to{stroke-dashoffset:-28}}
+.flow{stroke-dasharray:6 8;animation:flow 1.6s linear infinite;transition:stroke-width .2s,opacity .2s}
+@keyframes pulse{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.6);opacity:0}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 2.4s ease-out infinite}
+@keyframes scroll{to{transform:translateX(-50%)}}
+.marquee{display:flex;width:max-content;gap:.75rem;animation:scroll 45s linear infinite}
+.marquee-wrap:hover .marquee{animation-play-state:paused}
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+.node rect{transition:stroke .2s,stroke-width .2s}
+@media (prefers-reduced-motion:reduce){
+  .word,.pop,.bar{animation:none;opacity:1}.flow,.pulse,.marquee{animation:none}
+  .reveal{opacity:1;transform:none;transition:none}
+}
+.fade-up{opacity:0;animation:rise .8s cubic-bezier(.2,.7,.2,1) forwards}
+@media (prefers-reduced-motion:reduce){.fade-up{animation:none;opacity:1}}

@@ -3,14 +3,22 @@ import express, { type NextFunction, type Request, type Response } from "express
 import cors from "cors";
 import { z } from "zod";
 import mongoose from "mongoose";
+import rateLimit from "express-rate-limit";
 import { authRouter, requireAuth, checkConfig } from "./auth.js";
+import { sendMail } from "./mail.js";
 
 const Project = mongoose.model("Project", new mongoose.Schema({
   title: { type: String, required: true }, problem: String, stack: [String], live: String, repo: String,
 }, { timestamps: true }));
+const Experience = mongoose.model("Experience", new mongoose.Schema({
+  role: { type: String, required: true }, company: { type: String, required: true }, dates: String, points: [String], order: { type: Number, default: 0 },
+}, { timestamps: true }));
+const Message = mongoose.model("Message", new mongoose.Schema({
+  name: String, email: String, message: String,
+}, { timestamps: true }));
 
 const app = express();
-// In production, only the listed website addresses may call this API (comma separated in CORS_ORIGIN)
+app.set("trust proxy", 1); // behind Render's proxy, so rate limits see each visitor's real address
 const origins = (process.env.CORS_ORIGIN ?? "").split(",").map((o) => o.trim()).filter(Boolean);
 app.use(cors({ origin: origins.length ? origins : process.env.NODE_ENV !== "production" }), express.json());
 
@@ -18,56 +26,81 @@ app.use(cors({ origin: origins.length ? origins : process.env.NODE_ENV !== "prod
 const route = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 
+const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+
 app.get("/api/health", (_req, res) =>
   res.json({ ok: true, db: mongoose.connection.readyState === 1 ? "connected" : "not connected" }));
-
 app.use("/api/auth", authRouter);
 app.get("/api/admin/check", requireAuth, (_req, res) => res.json({ ok: true }));
 
-app.get("/api/projects", route(async (_req, res) => {
-  res.json(await Project.find().sort({ createdAt: -1 }));
-}));
+// Public read, admin-only create, update and delete
+function mountCrud(path: string, Model: mongoose.Model<any>, Input: z.ZodType<any>, sort: Record<string, 1 | -1>) {
+  const parse = (body: unknown, res: Response) => {
+    const r = Input.safeParse(body);
+    if (!r.success) { res.status(400).json({ error: "Invalid data", details: issues(r.error) }); return null; }
+    return r.data;
+  };
+  app.get(path, route(async (_req, res) => { res.json(await Model.find().sort(sort)); }));
+  app.post(path, requireAuth, route(async (req, res) => {
+    const data = parse(req.body, res);
+    if (!data) return;
+    res.status(201).json(await Model.create(data));
+  }));
+  app.put(`${path}/:id`, requireAuth, route(async (req, res) => {
+    const id = String(req.params.id);
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
+    const data = parse(req.body, res);
+    if (!data) return;
+    const updated = await Model.findByIdAndUpdate(id, data, { new: true, runValidators: true });
+    if (!updated) return res.status(404).json({ error: "Not found" });
+    res.json(updated);
+  }));
+  app.delete(`${path}/:id`, requireAuth, route(async (req, res) => {
+    const id = String(req.params.id);
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
+    if (!(await Model.findByIdAndDelete(id))) return res.status(404).json({ error: "Not found" });
+    res.status(204).end();
+  }));
+}
 
-// Only these fields are accepted; anything else is rejected
-const ProjectInput = z.object({
+mountCrud("/api/projects", Project, z.object({
   title: z.string().trim().min(1).max(120),
   problem: z.string().trim().max(1000).default(""),
   stack: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   live: z.string().url().optional(),
   repo: z.string().url().optional(),
+}).strict(), { createdAt: -1 });
+
+mountCrud("/api/experience", Experience, z.object({
+  role: z.string().trim().min(1).max(120),
+  company: z.string().trim().min(1).max(120),
+  dates: z.string().trim().max(60).default(""),
+  points: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
+  order: z.number().int().min(0).max(999).default(0),
+}).strict(), { order: 1, createdAt: -1 });
+
+// Contact form: saved in MongoDB, then emailed to you
+const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+const ContactInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.string().trim().email().max(200),
+  message: z.string().trim().min(10).max(2000),
+  website: z.string().max(200).optional(), // hidden field: real people leave it empty, bots fill it
 }).strict();
 
-function parseProject(body: unknown, res: Response) {
-  const r = ProjectInput.safeParse(body);
-  if (!r.success) {
-    res.status(400).json({ error: "Invalid data", details: r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) });
-    return null;
-  }
-  return r.data;
-}
-
-app.post("/api/projects", requireAuth, route(async (req, res) => {
-  const data = parseProject(req.body, res);
-  if (!data) return;
-  res.status(201).json(await Project.create(data));
-}));
-
-app.put("/api/projects/:id", requireAuth, route(async (req, res) => {
-  const id = String(req.params.id);
-  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
-  const data = parseProject(req.body, res);
-  if (!data) return;
-  const updated = await Project.findByIdAndUpdate(id, data, { new: true, runValidators: true });
-  if (!updated) return res.status(404).json({ error: "Not found" });
-  res.json(updated);
-}));
-
-app.delete("/api/projects/:id", requireAuth, route(async (req, res) => {
-  const id = String(req.params.id);
-  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
-  const deleted = await Project.findByIdAndDelete(id);
-  if (!deleted) return res.status(404).json({ error: "Not found" });
-  res.status(204).end();
+app.post("/api/contact", contactLimiter, route(async (req, res) => {
+  const r = ContactInput.safeParse(req.body);
+  if (!r.success) return res.status(400).json({ error: "Invalid data", details: issues(r.error) });
+  const { website, ...m } = r.data;
+  if (website) return res.json({ ok: true });
+  await Message.create(m);
+  sendMail({
+    to: process.env.CONTACT_TO || process.env.ADMIN_EMAIL || "",
+    replyTo: m.email,
+    subject: `Portfolio message from ${m.name.replace(/\s+/g, " ")}`,
+    text: `${m.message}\n\nFrom: ${m.name} <${m.email}>`,
+  }).catch((e) => console.error("Contact email failed:", e.message));
+  res.json({ ok: true });
 }));
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));

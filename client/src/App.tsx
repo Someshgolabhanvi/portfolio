@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type MouseEvent, type FormEvent } from "react";
 import { profile as p, type Project } from "./data/profile";
 
 type ApiProject = Project & { _id?: string };
+type Job = { _id?: string; role: string; company: string; dates: string; points: string[] };
 
 const stages = [
   { k: "R", n: "React", x: 56 },
@@ -76,6 +77,38 @@ const H2 = ({ children }: { children: string }) => (
   <h2 className="mb-6 font-display text-3xl font-extrabold tracking-tight">{children}</h2>
 );
 
+function ContactForm() {
+  const [f, setF] = useState({ name: "", email: "", message: "", website: "" });
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [err, setErr] = useState("");
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setState("sending");
+    try {
+      const r = await fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/contact`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f),
+      });
+      if (!r.ok) {
+        const d: { error?: string; details?: string[] } = await r.json().catch(() => ({}));
+        throw new Error(d.details?.[0] ?? d.error ?? "Could not send your message");
+      }
+      setF({ name: "", email: "", message: "", website: "" }); setState("sent");
+    } catch (x) { setErr((x as Error).message); setState("error"); }
+  };
+  const box = "mt-1 w-full rounded-lg border border-ink/20 bg-card px-3 py-2.5 outline-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/30";
+  return (
+    <form onSubmit={send} className="mt-8 max-w-xl space-y-4">
+      <h3 className="font-display text-lg font-medium">Or send me a message</h3>
+      <label className="block text-sm font-medium">Name<input className={box} value={f.name} maxLength={100} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
+      <label className="block text-sm font-medium">Email<input className={box} type="email" value={f.email} maxLength={200} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
+      <label className="block text-sm font-medium">Message<textarea className={box} rows={5} minLength={10} maxLength={2000} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} required /></label>
+      <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute left-[-9999px]" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} />
+      <button disabled={state === "sending"} className="rounded-md bg-cobalt px-5 py-3 font-medium text-oncobalt disabled:opacity-50">{state === "sending" ? "Sending…" : "Send message"}</button>
+      {state === "sent" && <p role="status" className="text-mute">Thanks, your message was sent. I will reply soon.</p>}
+      {state === "error" && <p role="alert" className="text-red-600">{err}</p>}
+    </form>
+  );
+}
+
 const chips = [...new Set(Object.values(p.skills).flat())];
 
 export default function App() {
@@ -89,6 +122,16 @@ export default function App() {
     fetch(`${base}/api/projects`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: ApiProject[]) => { if (Array.isArray(d) && d.length) setProjects(d); })
+      .catch(() => {});
+  }, []);
+
+  // Load experience from the API; if it is unreachable or empty, keep the one in profile.ts
+  const [jobs, setJobs] = useState<Job[]>([p.job]);
+  useEffect(() => {
+    const base = import.meta.env.VITE_API_URL ?? "";
+    fetch(`${base}/api/experience`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: Job[]) => { if (Array.isArray(d) && d.length) setJobs(d); })
       .catch(() => {});
   }, []);
 
@@ -152,11 +195,15 @@ export default function App() {
 
         <Reveal id="work" className="py-16">
           <H2>Work</H2>
-          <article className="max-w-3xl rounded-lg bg-card p-6 shadow-sm">
-            <h3 className="font-display text-xl font-medium">{p.job.role}</h3>
-            <p className="text-mute">{p.job.company}, {p.job.dates}</p>
-            <ul className="mt-4 list-disc space-y-2 pl-5">{p.job.points.map((t) => <li key={t}>{t}</li>)}</ul>
-          </article>
+          <div className="space-y-4">
+            {jobs.map((j) => (
+              <article key={j._id ?? j.role + j.company} className="max-w-3xl rounded-lg bg-card p-6 shadow-sm">
+                <h3 className="font-display text-xl font-medium">{j.role}</h3>
+                <p className="text-mute">{j.company}{j.dates ? `, ${j.dates}` : ""}</p>
+                <ul className="mt-4 list-disc space-y-2 pl-5">{j.points.map((t) => <li key={t}>{t}</li>)}</ul>
+              </article>
+            ))}
+          </div>
         </Reveal>
 
         <Reveal id="projects" className="py-16">
@@ -192,7 +239,8 @@ export default function App() {
           <H2>Contact</H2>
           <p className="mb-4 max-w-prose text-mute">Hiring for a backend or full-stack role with AI features? Email me and I will reply within a day.</p>
           <a href={`mailto:${p.links.email}`} className="font-display text-2xl font-medium text-cobalt underline underline-offset-4">{p.links.email}</a>
-          <p className="mt-4 flex gap-5 text-sm"><a href={p.links.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a><a href={p.links.github} target="_blank" rel="noopener noreferrer">GitHub</a></p>
+          <ContactForm />
+          <p className="mt-6 flex gap-5 text-sm"><a href={p.links.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a><a href={p.links.github} target="_blank" rel="noopener noreferrer">GitHub</a></p>
         </Reveal>
       </main>
       <footer className="border-t border-ink/15 py-6 text-sm text-mute">© 2026 {p.name}</footer>

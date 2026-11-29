@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { Project } from "./data/profile";
+import { profile, type Project } from "./data/profile";
+import ExperienceAdmin from "./ExperienceAdmin";
 
 type Row = Project & { _id: string };
 type Form = { title: string; problem: string; live: string; repo: string; tags: string[] };
@@ -25,6 +26,7 @@ export default function Admin() {
   const [mode, setMode] = useState<"login" | "forgot" | "reset">(location.pathname === "/admin/reset" ? "reset" : "login");
   const [pw2, setPw2] = useState("");
   const [sent, setSent] = useState(false);
+  const [tab, setTab] = useState<"projects" | "experience">("projects");
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -168,6 +170,16 @@ export default function Admin() {
           )
         ) : (
           <>
+            <div role="tablist" className="mb-6 flex gap-2">
+              {(["projects", "experience"] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                  className={`rounded-full px-4 py-1.5 text-sm font-medium ${tab === t ? "bg-cobalt text-oncobalt" : "border border-ink/25"}`}>{t === "projects" ? "Projects" : "Experience"}</button>
+              ))}
+            </div>
+            {tab === "experience" ? (
+              <ExperienceAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} seed={profile.job} />
+            ) : (
+          <>
             <div className="grid gap-6 lg:grid-cols-2">
               <form ref={formRef} onSubmit={save} className={`${card} space-y-4`}>
                 <h2 className="font-display text-xl font-extrabold">{editId ? "Edit project" : "Add a project"}</h2>
@@ -228,6 +240,8 @@ export default function Admin() {
                   </li>
                 ))}
               </ul>
+            )}
+          </>
             )}
           </>
         )}

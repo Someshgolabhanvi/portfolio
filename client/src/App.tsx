@@ -77,6 +77,32 @@ const H2 = ({ children }: { children: string }) => (
   <h2 className="mb-6 font-display text-3xl font-extrabold tracking-tight">{children}</h2>
 );
 
+function CountUp({ value }: { value: string }) {
+  const m = value.match(/^(\D*)([\d,]+)(.*)$/);
+  const ref = useRef<HTMLDivElement>(null);
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    if (!m || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = Number(m[2].replace(/,/g, ""));
+    let raf = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now();
+      const tick = (t: number) => {
+        const k = Math.min((t - t0) / 1200, 1);
+        setN(Math.round(target * (1 - Math.pow(1 - k, 3))));
+        if (k < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+    io.observe(ref.current!);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+  }, [value]);
+  const text = m && n !== null ? `${m[1]}${m[2].includes(",") ? n.toLocaleString("en-US") : n}${m[3]}` : value;
+  return <div ref={ref} className="font-display text-4xl font-extrabold">{text}</div>;
+}
+
 function ContactForm() {
   const [f, setF] = useState({ name: "", email: "", message: "", website: "" });
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -109,7 +135,6 @@ function ContactForm() {
   );
 }
 
-const chips = [...new Set(Object.values(p.skills).flat())];
 
 export default function App() {
   const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -123,6 +148,29 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: ApiProject[]) => { if (Array.isArray(d) && d.length) setProjects(d); })
       .catch(() => {});
+  }, []);
+
+  // About text and skills from the API; if unreachable or empty, keep the ones in profile.ts
+  const [about, setAbout] = useState<string[]>(p.about);
+  const [skills, setSkills] = useState<[string, string[]][]>(Object.entries(p.skills));
+  const chips = [...new Set(skills.flatMap(([, v]) => v))];
+  useEffect(() => {
+    const base = import.meta.env.VITE_API_URL ?? "";
+    fetch(`${base}/api/settings`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: { about?: string[]; skills?: { group: string; items: string[] }[] }) => {
+        if (d.about?.length) setAbout(d.about);
+        if (d.skills?.length) setSkills(d.skills.map((s) => [s.group, s.items]));
+      })
+      .catch(() => {});
+  }, []);
+
+  // Thin progress bar at the top of the page
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const on = () => { const h = document.documentElement; setProgress((h.scrollTop / Math.max(h.scrollHeight - h.clientHeight, 1)) * 100); };
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
   }, []);
 
   // Load experience from the API; if it is unreachable or empty, keep the one in profile.ts
@@ -143,6 +191,7 @@ export default function App() {
 
   return (
     <div className="mx-auto max-w-5xl px-5 sm:px-8">
+      <div className="fixed left-0 top-0 z-20 h-1 bg-cobalt" style={{ width: `${progress}%` }} aria-hidden="true" />
       <header className="flex items-center justify-between py-6">
         <span className="font-display font-extrabold">{p.name}</span>
         <nav className="flex items-center gap-5 text-sm text-mute">
@@ -184,13 +233,13 @@ export default function App() {
 
         <Reveal className="grid gap-4 border-y border-ink/15 py-8 sm:grid-cols-2 lg:grid-cols-4">
           {p.metrics.map((m) => (
-            <div key={m.text}><div className="font-display text-4xl font-extrabold">{m.value}</div><div className="text-mute">{m.text}</div></div>
+            <div key={m.text}><CountUp value={m.value} /><div className="text-mute">{m.text}</div></div>
           ))}
         </Reveal>
 
         <Reveal id="about" className="py-16">
           <H2>About</H2>
-          <div className="max-w-prose space-y-4 text-lg">{p.about.map((t) => <p key={t}>{t}</p>)}</div>
+          <div className="max-w-prose space-y-4 text-lg">{about.map((t) => <p key={t}>{t}</p>)}</div>
         </Reveal>
 
         <Reveal id="work" className="py-16">
@@ -229,7 +278,7 @@ export default function App() {
         <Reveal id="skills" className="py-16">
           <H2>Skills</H2>
           <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
-            {Object.entries(p.skills).map(([k, v]) => (
+            {skills.map(([k, v]) => (
               <div key={k}><dt className="font-display font-medium">{k}</dt><dd className="text-mute">{v.join(", ")}</dd></div>
             ))}
           </dl>

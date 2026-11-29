@@ -17,6 +17,10 @@ const Message = mongoose.model("Message", new mongoose.Schema({
   name: String, email: String, message: String,
 }, { timestamps: true }));
 
+const Settings = mongoose.model("Settings", new mongoose.Schema({
+  key: { type: String, unique: true }, about: [String], skills: [{ group: String, items: [String], _id: false }],
+}, { timestamps: true }));
+
 const app = express();
 app.set("trust proxy", 1); // behind Render's proxy, so rate limits see each visitor's real address
 const origins = (process.env.CORS_ORIGIN ?? "").split(",").map((o) => o.trim()).filter(Boolean);
@@ -101,6 +105,31 @@ app.post("/api/contact", contactLimiter, route(async (req, res) => {
     text: `${m.message}\n\nFrom: ${m.name} <${m.email}>`,
   }).catch((e) => console.error("Contact email failed:", e.message));
   res.json({ ok: true });
+}));
+
+// About text and skills: one document, public read, admin-only write
+const SettingsInput = z.object({
+  about: z.array(z.string().trim().min(1).max(1500)).max(10),
+  skills: z.array(z.object({
+    group: z.string().trim().min(1).max(40),
+    items: z.array(z.string().trim().min(1).max(40)).max(30),
+  }).strict()).max(20),
+}).strict();
+
+app.get("/api/settings", route(async (_req, res) => { res.json((await Settings.findOne({ key: "site" })) ?? {}); }));
+app.put("/api/settings", requireAuth, route(async (req, res) => {
+  const r = SettingsInput.safeParse(req.body);
+  if (!r.success) return res.status(400).json({ error: "Invalid data", details: issues(r.error) });
+  res.json(await Settings.findOneAndUpdate({ key: "site" }, r.data, { upsert: true, new: true }));
+}));
+
+// Contact messages: admin only
+app.get("/api/messages", requireAuth, route(async (_req, res) => { res.json(await Message.find().sort({ createdAt: -1 }).limit(200)); }));
+app.delete("/api/messages/:id", requireAuth, route(async (req, res) => {
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
+  if (!(await Message.findByIdAndDelete(id))) return res.status(404).json({ error: "Not found" });
+  res.status(204).end();
 }));
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));

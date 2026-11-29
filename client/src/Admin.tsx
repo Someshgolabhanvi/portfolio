@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { profile, type Project } from "./data/profile";
 import ExperienceAdmin from "./ExperienceAdmin";
+import MessagesAdmin from "./MessagesAdmin";
+import SettingsAdmin from "./SettingsAdmin";
 
 type Row = Project & { _id: string };
 type Form = { title: string; problem: string; live: string; repo: string; tags: string[] };
@@ -10,6 +12,8 @@ const field = "mt-1 w-full rounded-lg border border-ink/20 bg-paper px-3 py-2.5 
 const card = "rounded-2xl border border-ink/10 bg-card p-6 shadow-sm";
 const primary = "rounded-lg bg-cobalt px-5 py-2.5 font-medium text-oncobalt transition hover:opacity-90 disabled:opacity-50";
 const ghost = "rounded-lg border border-ink/25 px-4 py-2.5 font-medium transition hover:bg-ink/5 disabled:opacity-50";
+
+const labels = { projects: "Projects", experience: "Experience", messages: "Messages", content: "Site content" } as const;
 
 export default function Admin() {
   const [token, setToken] = useState(""); // memory only: a refresh logs you out
@@ -26,7 +30,7 @@ export default function Admin() {
   const [mode, setMode] = useState<"login" | "forgot" | "reset">(location.pathname === "/admin/reset" ? "reset" : "login");
   const [pw2, setPw2] = useState("");
   const [sent, setSent] = useState(false);
-  const [tab, setTab] = useState<"projects" | "experience">("projects");
+  const [tab, setTab] = useState<keyof typeof labels>("projects");
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -170,13 +174,17 @@ export default function Admin() {
           )
         ) : (
           <>
-            <div role="tablist" className="mb-6 flex gap-2">
-              {(["projects", "experience"] as const).map((t) => (
+            <div role="tablist" className="mb-6 flex flex-wrap gap-2">
+              {(Object.keys(labels) as (keyof typeof labels)[]).map((t) => (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                  className={`rounded-full px-4 py-1.5 text-sm font-medium ${tab === t ? "bg-cobalt text-oncobalt" : "border border-ink/25"}`}>{t === "projects" ? "Projects" : "Experience"}</button>
+                  className={`rounded-full px-4 py-1.5 text-sm font-medium ${tab === t ? "bg-cobalt text-oncobalt" : "border border-ink/25"}`}>{labels[t]}</button>
               ))}
             </div>
-            {tab === "experience" ? (
+            {tab === "messages" ? (
+              <MessagesAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} />
+            ) : tab === "content" ? (
+              <SettingsAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} seed={{ about: profile.about, skills: profile.skills }} />
+            ) : tab === "experience" ? (
               <ExperienceAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} seed={profile.job} />
             ) : (
           <>

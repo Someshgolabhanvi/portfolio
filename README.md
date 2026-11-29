@@ -1,64 +1,119 @@
 # Portfolio
 
-Personal portfolio of Somesh S Golabhanvi, a MERN stack developer. The site is a React app with an Express and MongoDB backend that is being built in stages.
+Personal portfolio of Somesh S Golabhanvi, a Full Stack Developer (MERN). It is a real full-stack app, not a static page: visitors see a React site, and I manage everything on it from a private admin page backed by an Express API and MongoDB.
+
+**Live site:** https://somesh-golabhanvi-portfolio.vercel.app
+
+## Features
+
+**Public site**
+- Animated hero with an interactive diagram of a request travelling through the MERN stack
+- Light and dark themes, scroll reveals, count-up numbers, a scroll progress bar, and a scrolling skills strip
+- Respects the "reduce motion" system setting
+- Experience, projects, skills, and About text loaded from the API, with built-in fallbacks if the server is asleep
+- Contact form that saves messages and emails them to me
+
+**Admin page (`/admin`)**
+- JWT login with bcrypt-hashed password, login rate limiting, and password reset by emailed one-time link
+- Tabs for Projects, Experience, Messages, and Site content (About text and skills)
+- Live preview while adding a project, tech chips, and two-step delete
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    V[Visitor] --> C[React + Vite site]
-    C -->|reads| D[(profile.ts data file)]
-    C -.->|planned: /api/projects| A[Express API]
-    A -.-> M[(MongoDB)]
-    AD[Admin login, JWT] -.->|planned| A
+    V[Visitor] --> C[React site on Vercel]
+    C -->|public reads, contact form| A[Express API on Render]
+    AD[Admin page] -->|JWT, writes| A
+    A --> M[(MongoDB Atlas)]
+    A -->|reset and contact emails| R[Resend]
     AI[AI chatbot, RAG] -.->|planned| A
 ```
 
 Solid lines are built. Dashed lines are planned.
 
-**Today:** the site reads everything it shows from one data file, `client/src/data/profile.ts`. The server has a health route and a projects route backed by MongoDB, ready to take over from the data file.
+## Tech stack
 
-**Next:** projects and experience move into MongoDB, a private admin login (JWT) lets me edit them from a screen, and an "Ask my portfolio" chatbot answers questions from that content.
+| Layer | Tools |
+|---|---|
+| Front end | React 19, Vite, TypeScript, Tailwind CSS v4 |
+| Back end | Node.js, Express, TypeScript, Zod validation |
+| Database | MongoDB Atlas with Mongoose |
+| Auth | JWT, bcrypt, express-rate-limit |
+| Email | Resend |
+| Hosting | Vercel (front end), Render (API), MongoDB Atlas (database) |
+
+## API
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /api/health` | public | Server and database status |
+| `POST /api/auth/login` | public, rate limited | Returns a JWT |
+| `POST /api/auth/forgot`, `/api/auth/reset` | public, rate limited | Password reset by emailed link |
+| `GET /api/projects`, `/api/experience`, `/api/settings` | public | Content shown on the site |
+| `POST`, `PUT`, `DELETE /api/projects`, `/api/experience` | admin | Manage content |
+| `PUT /api/settings` | admin | Edit About text and skills |
+| `POST /api/contact` | public, rate limited | Save a message and email it to me |
+| `GET /api/messages`, `DELETE /api/messages/:id` | admin | Read and remove messages |
+
+## Design decisions
+
+- **Input validation on every write.** Zod schemas reject unknown fields and oversized values before anything reaches the database.
+- **Password reset tokens are stored only as a SHA-256 hash** and expire after 15 minutes. Passwords use bcrypt.
+- **Contact form abuse protection:** a hidden bot-trap field, server-side validation, and a per-visitor rate limit.
+- **Centralised error handling.** Async routes forward errors to one handler, so a failed database call returns a clean error and the server keeps running.
+- **Graceful fallbacks.** If the API is unreachable, the site still shows its built-in content.
+- **Secrets only in server environment variables.** The browser receives nothing but the public API address.
 
 ## Folder structure
 
 ```
-client/   React 19, Vite, TypeScript, Tailwind CSS v4
-  src/
-    App.tsx           page layout and sections
-    data/profile.ts   all content shown on the site
-    index.css         theme colors and animations
-  public/resume.pdf
-server/   Node.js, Express, Mongoose, TypeScript
-  src/index.ts        API routes and database connection
+client/            React + Vite + TypeScript
+  src/App.tsx            public site
+  src/Admin.tsx          admin shell, login, projects tab
+  src/ExperienceAdmin.tsx, MessagesAdmin.tsx, SettingsAdmin.tsx
+  src/data/profile.ts    built-in fallback content
+  public/                resume, icons
+server/            Express + TypeScript
+  src/index.ts           routes, models, validation
+  src/auth.ts            login, JWT, password reset
+  src/mail.ts            email sending
+  src/seed-admin.ts      creates the admin account
 ```
-
-## Design decisions
-
-- **Content lives in one data file.** Updating the site means editing text, not layout code. The same shape of data will later come from the API.
-- **Light and dark themes** use CSS variables, so every color changes from one place.
-- **Animations respect reduced motion.** Visitors who turn motion off in their system settings get a still page.
-- **Accessible by default.** Visible keyboard focus, semantic headings, and labelled interactive elements.
-- **Backend added in stages.** The site works without the server, so it can be deployed first and upgraded later.
 
 ## Run locally
 
 ```
-cd client
-npm install
-npm run dev        # http://localhost:5173
-
 cd server
 npm install
-cp .env.example .env
-npm run dev        # http://localhost:4000/api/health
+cp .env.example .env     # fill in the values below
+npm run seed:admin       # once, then remove ADMIN_PASSWORD from .env
+npm run dev              # http://localhost:4000/api/health
+
+cd client
+npm install
+npm run dev              # http://localhost:5173
 ```
+
+## Environment variables (server)
+
+| Name | Purpose |
+|---|---|
+| `MONGODB_URI` | MongoDB connection string, including the database name |
+| `JWT_SECRET` | Long random string (32+ characters) for signing tokens |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used once by `seed:admin`; remove the password afterwards |
+| `CORS_ORIGIN` | Website addresses allowed to call the API, comma separated |
+| `SITE_URL` | Site address used in reset email links |
+| `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO` | Email sending; without a key, emails are printed to the terminal in development |
+
+The client needs one variable, `VITE_API_URL`, set to the API address in production.
 
 ## Roadmap
 
-- [x] Responsive site with animated MERN request-flow diagram
-- [x] Express API with a projects route
-- [ ] Projects and experience served from MongoDB
-- [ ] Admin login with JWT
-- [ ] AI chatbot answering from portfolio content
-- [ ] Deployment with a custom domain
+- [x] Responsive animated site with light and dark themes
+- [x] Express API with MongoDB
+- [x] Admin login, password reset, and content management
+- [x] Contact form with email notifications
+- [x] Deployed on Vercel, Render, and MongoDB Atlas
+- [ ] "Ask my portfolio" AI chatbot answering from my experience and projects
+- [ ] Custom domain

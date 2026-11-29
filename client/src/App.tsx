@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from "react";
-import { profile as p } from "./data/profile";
+import { profile as p, type Project } from "./data/profile";
+
+type ApiProject = Project & { _id?: string };
 
 const stages = [
   { k: "R", n: "React", x: 56 },
@@ -80,6 +82,16 @@ export default function App() {
   const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
 
+  // Load projects from the API; if it is unreachable or empty, keep the ones in profile.ts
+  const [projects, setProjects] = useState<ApiProject[]>(p.projects);
+  useEffect(() => {
+    const base = import.meta.env.VITE_API_URL ?? "";
+    fetch(`${base}/api/projects`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: ApiProject[]) => { if (Array.isArray(d) && d.length) setProjects(d); })
+      .catch(() => {});
+  }, []);
+
   const glow = (e: MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
@@ -149,17 +161,17 @@ export default function App() {
 
         <Reveal id="projects" className="py-16">
           <H2>Projects</H2>
-          {p.projects.length === 0 ? (
+          {projects.length === 0 ? (
             <p className="rounded-md border border-dashed border-ink/30 p-6 text-mute">AI and full-stack projects are being added. Check back soon.</p>
           ) : (
             <div className="grid gap-6 md:grid-cols-2">
-              {p.projects.map((pr) => (
-                <article key={pr.title} className="rounded-lg bg-card p-6">
+              {projects.map((pr) => (
+                <article key={pr._id ?? pr.title} className="rounded-lg bg-card p-6">
                   <h3 className="font-display text-xl font-medium">{pr.title}</h3>
                   <p className="mt-2 text-mute">{pr.problem}</p>
                   <p className="mt-3 text-sm">{pr.stack.join(", ")}</p>
                   <div className="mt-4 flex gap-4 text-sm font-medium text-cobalt">
-                    {pr.live && <a href={pr.live}>Live demo</a>}{pr.repo && <a href={pr.repo}>Source code</a>}
+                    {pr.live && <a href={pr.live} target="_blank" rel="noopener noreferrer">Live demo</a>}{pr.repo && <a href={pr.repo} target="_blank" rel="noopener noreferrer">Source code</a>}
                   </div>
                 </article>
               ))}

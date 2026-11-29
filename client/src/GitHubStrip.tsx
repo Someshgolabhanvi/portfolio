@@ -1,0 +1,30 @@
+import { useEffect, useState } from "react";
+
+type Repo = { name: string; description: string | null; url: string; stars: number; language: string | null };
+
+export default function GitHubStrip() {
+  const [repos, setRepos] = useState<Repo[]>([]);
+  useEffect(() => {
+    fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/github`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => { if (Array.isArray(d)) setRepos(d); })
+      .catch(() => {});
+  }, []);
+  if (!repos.length) return null;
+  return (
+    <div className="mt-10">
+      <h3 className="mb-4 font-display text-lg font-medium">Recently on GitHub</h3>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {repos.map((r) => (
+          <li key={r.name}>
+            <a href={r.url} target="_blank" rel="noopener noreferrer" className="block h-full rounded-lg bg-card p-4 shadow-sm transition hover:-translate-y-0.5">
+              <p className="font-display font-medium">{r.name}</p>
+              <p className="mt-1 text-sm text-mute">{r.description ?? "No description"}</p>
+              <p className="mt-3 text-xs text-mute">{[r.language, r.stars ? `★ ${r.stars}` : ""].filter(Boolean).join("  ·  ")}</p>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent, type FormEvent } from "react";
 import { profile as p, type Project } from "./data/profile";
+import CommandPalette, { type Cmd } from "./CommandPalette";
+import GitHubStrip from "./GitHubStrip";
+import { Magnetic, Tilt } from "./Effects";
 
 type ApiProject = Project & { _id?: string };
 type Job = { _id?: string; role: string; company: string; dates: string; points: string[] };
@@ -76,6 +79,12 @@ function Reveal({ id, className = "", children }: { id?: string; className?: str
 const H2 = ({ children }: { children: string }) => (
   <h2 className="mb-6 font-display text-3xl font-extrabold tracking-tight">{children}</h2>
 );
+
+const track = (type: "view" | "resume") => {
+  fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/track`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }), keepalive: true,
+  }).catch(() => {});
+};
 
 function CountUp({ value }: { value: string }) {
   const m = value.match(/^(\D*)([\d,]+)(.*)$/);
@@ -165,6 +174,12 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // Count one visit per browser session
+  useEffect(() => {
+    try { if (sessionStorage.getItem("seen")) return; sessionStorage.setItem("seen", "1"); } catch { /* storage blocked */ }
+    track("view");
+  }, []);
+
   // Thin progress bar at the top of the page
   const [progress, setProgress] = useState(0);
   useEffect(() => {
@@ -189,15 +204,29 @@ export default function App() {
     e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
   };
 
+  const go = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  const open = (url: string) => () => window.open(url, "_blank", "noopener");
+  const cmds: Cmd[] = [
+    ...["about", "work", "projects", "skills", "contact"].map((id) => ({ label: `Go to ${id[0].toUpperCase() + id.slice(1)}`, group: "Navigate", run: go(id) })),
+    { label: "Open resume", group: "Links", run: () => { track("resume"); window.open(p.links.resume, "_blank", "noopener"); } },
+    { label: "Open GitHub", group: "Links", run: open(p.links.github) },
+    { label: "Open LinkedIn", group: "Links", run: open(p.links.linkedin) },
+    { label: "Copy email address", group: "Actions", run: () => { navigator.clipboard?.writeText(p.links.email); } },
+    { label: dark ? "Switch to light theme" : "Switch to dark theme", group: "Actions", run: () => setDark(!dark) },
+  ];
+
   return (
     <div className="mx-auto max-w-5xl px-5 sm:px-8">
       <div className="fixed left-0 top-0 z-20 h-1 bg-cobalt" style={{ width: `${progress}%` }} aria-hidden="true" />
+      <CommandPalette items={cmds} />
       <header className="flex items-center justify-between py-6">
         <span className="font-display font-extrabold">{p.name}</span>
         <nav className="flex items-center gap-5 text-sm text-mute">
           {["About", "Work", "Projects", "Skills", "Contact"].map((s) => (
             <a key={s} href={`#${s.toLowerCase()}`} className="hover:text-ink">{s}</a>
           ))}
+          <button onClick={() => window.dispatchEvent(new Event("open-palette"))} aria-label="Open command palette"
+            className="hidden rounded-md border border-ink/25 px-3 py-1 text-ink sm:block">Search <kbd className="text-xs text-mute">Ctrl K</kbd></button>
           <button onClick={() => setDark(!dark)} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
             className="rounded-md border border-ink/25 px-3 py-1 text-ink">{dark ? "Light" : "Dark"}</button>
         </nav>
@@ -214,8 +243,8 @@ export default function App() {
             </h1>
             <p className="word mt-6 max-w-prose text-lg text-mute" style={{ animationDelay: "1s" }}>{p.intro}</p>
             <div className="fade-up mt-8 flex flex-wrap gap-6" style={{ animationDelay: "1.2s" }}>
-              <a href="#contact" className="rounded-md bg-cobalt px-5 py-3 font-medium text-oncobalt">Get in touch</a>
-              <a href={p.links.resume} target="_blank" rel="noopener noreferrer" className="rounded-md border border-ink/30 px-5 py-3 font-medium">Download resume</a>
+              <Magnetic><a href="#contact" className="rounded-md bg-cobalt px-5 py-3 font-medium text-oncobalt">Get in touch</a></Magnetic>
+              <Magnetic><a href={p.links.resume} target="_blank" rel="noopener noreferrer" onClick={() => track("resume")} className="rounded-md border border-ink/30 px-5 py-3 font-medium">Download resume</a></Magnetic>
             </div>
             <p className="mt-4 text-sm text-mute">{p.location}. {p.availability}.</p>
           </div>
@@ -262,7 +291,8 @@ export default function App() {
           ) : (
             <div className="grid gap-6 md:grid-cols-2">
               {projects.map((pr) => (
-                <article key={pr._id ?? pr.title} className="rounded-lg bg-card p-6">
+                <Tilt key={pr._id ?? pr.title}>
+                <article className="h-full rounded-lg bg-card p-6">
                   <h3 className="font-display text-xl font-medium">{pr.title}</h3>
                   <p className="mt-2 text-mute">{pr.problem}</p>
                   <p className="mt-3 text-sm">{pr.stack.join(", ")}</p>
@@ -270,9 +300,11 @@ export default function App() {
                     {pr.live && <a href={pr.live} target="_blank" rel="noopener noreferrer">Live demo</a>}{pr.repo && <a href={pr.repo} target="_blank" rel="noopener noreferrer">Source code</a>}
                   </div>
                 </article>
+                </Tilt>
               ))}
             </div>
           )}
+          <GitHubStrip />
         </Reveal>
 
         <Reveal id="skills" className="py-16">

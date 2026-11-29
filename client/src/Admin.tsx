@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { profile, type Project } from "./data/profile";
 import ExperienceAdmin from "./ExperienceAdmin";
 import MessagesAdmin from "./MessagesAdmin";
+import StatsAdmin from "./StatsAdmin";
 import SettingsAdmin from "./SettingsAdmin";
 
 type Row = Project & { _id: string };
@@ -13,7 +14,7 @@ const card = "rounded-2xl border border-ink/10 bg-card p-6 shadow-sm";
 const primary = "rounded-lg bg-cobalt px-5 py-2.5 font-medium text-oncobalt transition hover:opacity-90 disabled:opacity-50";
 const ghost = "rounded-lg border border-ink/25 px-4 py-2.5 font-medium transition hover:bg-ink/5 disabled:opacity-50";
 
-const labels = { projects: "Projects", experience: "Experience", messages: "Messages", content: "Site content" } as const;
+const labels = { projects: "Projects", experience: "Experience", messages: "Messages", content: "Site content", stats: "Stats" } as const;
 
 export default function Admin() {
   const [token, setToken] = useState(""); // memory only: a refresh logs you out
@@ -35,6 +36,9 @@ export default function Admin() {
 
   useEffect(() => {
     document.title = "Admin";
+    const robots = document.createElement("meta");
+    robots.name = "robots"; robots.content = "noindex";
+    document.head.appendChild(robots);
     document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }, []);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 4000); return () => clearTimeout(t); } }, [toast]);
@@ -180,7 +184,9 @@ export default function Admin() {
                   className={`rounded-full px-4 py-1.5 text-sm font-medium ${tab === t ? "bg-cobalt text-oncobalt" : "border border-ink/25"}`}>{labels[t]}</button>
               ))}
             </div>
-            {tab === "messages" ? (
+            {tab === "stats" ? (
+              <StatsAdmin call={call} fail={fail} />
+            ) : tab === "messages" ? (
               <MessagesAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} />
             ) : tab === "content" ? (
               <SettingsAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} seed={{ about: profile.about, skills: profile.skills }} />

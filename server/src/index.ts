@@ -21,6 +21,10 @@ const Settings = mongoose.model("Settings", new mongoose.Schema({
   key: { type: String, unique: true }, about: [String], skills: [{ group: String, items: [String], _id: false }],
 }, { timestamps: true }));
 
+const Stat = mongoose.model("Stat", new mongoose.Schema({
+  day: String, type: String, count: { type: Number, default: 0 },
+}).index({ day: 1, type: 1 }, { unique: true }));
+
 const app = express();
 app.set("trust proxy", 1); // behind Render's proxy, so rate limits see each visitor's real address
 const origins = (process.env.CORS_ORIGIN ?? "").split(",").map((o) => o.trim()).filter(Boolean);
@@ -130,6 +134,36 @@ app.delete("/api/messages/:id", requireAuth, route(async (req, res) => {
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
   if (!(await Message.findByIdAndDelete(id))) return res.status(404).json({ error: "Not found" });
   res.status(204).end();
+}));
+
+// Visitor stats: daily totals only, with no IP addresses, no cookies and no personal data
+const trackLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
+app.post("/api/track", trackLimiter, route(async (req, res) => {
+  const type = req.body?.type;
+  if (type !== "view" && type !== "resume") return res.status(400).json({ error: "Invalid type" });
+  await Stat.updateOne({ day: new Date().toISOString().slice(0, 10), type }, { $inc: { count: 1 } }, { upsert: true });
+  res.status(204).end();
+}));
+app.get("/api/stats", requireAuth, route(async (_req, res) => {
+  const since = new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10);
+  res.json(await Stat.find({ day: { $gte: since } }).sort({ day: 1 }).select("day type count -_id"));
+}));
+
+// Recent public GitHub repositories, cached for an hour so GitHub's rate limit is never an issue
+let ghCache: { at: number; data: unknown[] } | null = null;
+app.get("/api/github", route(async (_req, res) => {
+  if (ghCache && Date.now() - ghCache.at < 3600e3) return res.json(ghCache.data);
+  const user = process.env.GITHUB_USER || "Someshgolabhanvi";
+  const r = await fetch(`https://api.github.com/users/${user}/repos?sort=updated&per_page=12`, {
+    headers: { Accept: "application/vnd.github+json", "User-Agent": "portfolio" },
+  });
+  if (!r.ok) return res.json(ghCache?.data ?? []);
+  const repos = (await r.json()) as any[];
+  const data = repos.filter((x) => !x.fork).slice(0, 6).map((x) => ({
+    name: x.name, description: x.description, url: x.html_url, stars: x.stargazers_count, language: x.language,
+  }));
+  ghCache = { at: Date.now(), data };
+  res.json(data);
 }));
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));

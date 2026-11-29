@@ -12,10 +12,13 @@ Personal portfolio of Somesh S Golabhanvi, a Full Stack Developer (MERN). It is 
 - Respects the "reduce motion" system setting
 - Experience, projects, skills, and About text loaded from the API, with built-in fallbacks if the server is asleep
 - Contact form that saves messages and emails them to me
+- Command palette (Ctrl+K), recent GitHub repositories, light tilt and magnetic hover effects
+- Link preview image, canonical and structured data tags for sharing and search
 
 **Admin page (`/admin`)**
 - JWT login with bcrypt-hashed password, login rate limiting, and password reset by emailed one-time link
-- Tabs for Projects, Experience, Messages, and Site content (About text and skills)
+- Tabs for Projects, Experience, Messages, Site content (About text and skills), and Stats
+- Privacy-friendly stats: daily page views and resume downloads, with no cookies, IP addresses or personal data
 - Live preview while adding a project, tech chips, and two-step delete
 
 ## Architecture
@@ -54,6 +57,9 @@ Solid lines are built. Dashed lines are planned.
 | `POST`, `PUT`, `DELETE /api/projects`, `/api/experience` | admin | Manage content |
 | `PUT /api/settings` | admin | Edit About text and skills |
 | `POST /api/contact` | public, rate limited | Save a message and email it to me |
+| `POST /api/track` | public, rate limited | Count a page view or resume download (daily totals only) |
+| `GET /api/stats` | admin | Daily totals for the last 30 days |
+| `GET /api/github` | public | Recent public repositories, cached for an hour |
 | `GET /api/messages`, `DELETE /api/messages/:id` | admin | Read and remove messages |
 
 ## Design decisions

@@ -12,6 +12,8 @@ Personal portfolio of Somesh S Golabhanvi, a Full Stack Developer (MERN). It is 
 - Respects the "reduce motion" system setting
 - Experience, projects, skills, and About text loaded from the API, with built-in fallbacks if the server is asleep
 - Contact form that saves messages and emails them to me
+- "Ask about Somesh" AI assistant that streams answers from the portfolio's own content, with per-visitor and daily limits
+- Animated career timeline and testimonials, both managed from the admin page
 - Command palette (Ctrl+K), recent GitHub repositories, light tilt and magnetic hover effects
 - Link preview image, canonical and structured data tags for sharing and search
 
@@ -60,6 +62,8 @@ Solid lines are built. Dashed lines are planned.
 | `POST /api/track` | public, rate limited | Count a page view or resume download (daily totals only) |
 | `GET /api/stats` | admin | Daily totals for the last 30 days |
 | `GET /api/github` | public | Recent public repositories, cached for an hour |
+| `POST /api/chat` | public, rate limited | Streams an AI answer built from the portfolio content |
+| `GET` public, write admin: `/api/timeline`, `/api/testimonials` | mixed | Timeline and testimonials |
 | `GET /api/messages`, `DELETE /api/messages/:id` | admin | Read and remove messages |
 
 ## Design decisions
@@ -110,6 +114,7 @@ npm run dev              # http://localhost:5173
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used once by `seed:admin`; remove the password afterwards |
 | `CORS_ORIGIN` | Website addresses allowed to call the API, comma separated |
 | `SITE_URL` | Site address used in reset email links |
+| `CHAT_API_KEY`, `CHAT_BASE_URL`, `CHAT_MODEL`, `CHAT_DAILY_LIMIT` | AI assistant: key for any OpenAI-compatible provider (defaults to Google's free Gemini tier), optional endpoint and model overrides, and a daily question cap (default 200) |
 | `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO` | Email sending; without a key, emails are printed to the terminal in development |
 
 The client needs one variable, `VITE_API_URL`, set to the API address in production.
@@ -121,5 +126,6 @@ The client needs one variable, `VITE_API_URL`, set to the API address in product
 - [x] Admin login, password reset, and content management
 - [x] Contact form with email notifications
 - [x] Deployed on Vercel, Render, and MongoDB Atlas
-- [ ] "Ask my portfolio" AI chatbot answering from my experience and projects
+- [x] "Ask about Somesh" AI assistant
+- [x] Career timeline and testimonials
 - [ ] Custom domain

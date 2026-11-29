@@ -3,6 +3,8 @@ import { profile, type Project } from "./data/profile";
 import ExperienceAdmin from "./ExperienceAdmin";
 import MessagesAdmin from "./MessagesAdmin";
 import StatsAdmin from "./StatsAdmin";
+import CrudAdmin, { timelineConfig, testimonialConfig } from "./CrudAdmin";
+import { timelineSeed } from "./seeds";
 import SettingsAdmin from "./SettingsAdmin";
 
 type Row = Project & { _id: string };
@@ -14,7 +16,7 @@ const card = "rounded-2xl border border-ink/10 bg-card p-6 shadow-sm";
 const primary = "rounded-lg bg-cobalt px-5 py-2.5 font-medium text-oncobalt transition hover:opacity-90 disabled:opacity-50";
 const ghost = "rounded-lg border border-ink/25 px-4 py-2.5 font-medium transition hover:bg-ink/5 disabled:opacity-50";
 
-const labels = { projects: "Projects", experience: "Experience", messages: "Messages", content: "Site content", stats: "Stats" } as const;
+const labels = { projects: "Projects", experience: "Experience", timeline: "Timeline", testimonials: "Testimonials", messages: "Messages", content: "Site content", stats: "Stats" } as const;
 
 export default function Admin() {
   const [token, setToken] = useState(""); // memory only: a refresh logs you out
@@ -184,7 +186,11 @@ export default function Admin() {
                   className={`rounded-full px-4 py-1.5 text-sm font-medium ${tab === t ? "bg-cobalt text-oncobalt" : "border border-ink/25"}`}>{labels[t]}</button>
               ))}
             </div>
-            {tab === "stats" ? (
+            {tab === "timeline" ? (
+              <CrudAdmin {...timelineConfig} call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} seed={timelineSeed} />
+            ) : tab === "testimonials" ? (
+              <CrudAdmin {...testimonialConfig} call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} />
+            ) : tab === "stats" ? (
               <StatsAdmin call={call} fail={fail} />
             ) : tab === "messages" ? (
               <MessagesAdmin call={call} fail={fail} notify={(text) => setToast({ text, ok: true })} />

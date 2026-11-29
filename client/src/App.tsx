@@ -3,8 +3,12 @@ import { profile as p, type Project } from "./data/profile";
 import CommandPalette, { type Cmd } from "./CommandPalette";
 import GitHubStrip from "./GitHubStrip";
 import { Magnetic, Tilt } from "./Effects";
+import ChatWidget from "./ChatWidget";
+import { timelineSeed } from "./seeds";
 
 type ApiProject = Project & { _id?: string };
+type TL = { _id?: string; kind: string; title: string; org: string; dates: string; text: string };
+type Quote = { _id: string; name: string; role: string; quote: string };
 type Job = { _id?: string; role: string; company: string; dates: string; points: string[] };
 
 const stages = [
@@ -174,6 +178,16 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // Timeline and testimonials from the API; the timeline falls back to built-in entries
+  const [timeline, setTimeline] = useState<TL[]>(timelineSeed);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  useEffect(() => {
+    const base = import.meta.env.VITE_API_URL ?? "";
+    const get = (path: string) => fetch(`${base}${path}`).then((r) => (r.ok ? r.json() : Promise.reject()));
+    get("/api/timeline").then((d: TL[]) => { if (Array.isArray(d) && d.length) setTimeline(d); }).catch(() => {});
+    get("/api/testimonials").then((d: Quote[]) => { if (Array.isArray(d)) setQuotes(d); }).catch(() => {});
+  }, []);
+
   // Count one visit per browser session
   useEffect(() => {
     try { if (sessionStorage.getItem("seen")) return; sessionStorage.setItem("seen", "1"); } catch { /* storage blocked */ }
@@ -207,10 +221,11 @@ export default function App() {
   const go = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   const open = (url: string) => () => window.open(url, "_blank", "noopener");
   const cmds: Cmd[] = [
-    ...["about", "work", "projects", "skills", "contact"].map((id) => ({ label: `Go to ${id[0].toUpperCase() + id.slice(1)}`, group: "Navigate", run: go(id) })),
+    ...["about", "work", "journey", "projects", "skills", "contact"].map((id) => ({ label: `Go to ${id[0].toUpperCase() + id.slice(1)}`, group: "Navigate", run: go(id) })),
     { label: "Open resume", group: "Links", run: () => { track("resume"); window.open(p.links.resume, "_blank", "noopener"); } },
     { label: "Open GitHub", group: "Links", run: open(p.links.github) },
     { label: "Open LinkedIn", group: "Links", run: open(p.links.linkedin) },
+    { label: "Ask the AI assistant", group: "Actions", run: () => window.dispatchEvent(new Event("open-chat")) },
     { label: "Copy email address", group: "Actions", run: () => { navigator.clipboard?.writeText(p.links.email); } },
     { label: dark ? "Switch to light theme" : "Switch to dark theme", group: "Actions", run: () => setDark(!dark) },
   ];
@@ -219,6 +234,7 @@ export default function App() {
     <div className="mx-auto max-w-5xl px-5 sm:px-8">
       <div className="fixed left-0 top-0 z-20 h-1 bg-cobalt" style={{ width: `${progress}%` }} aria-hidden="true" />
       <CommandPalette items={cmds} />
+      <ChatWidget />
       <header className="flex items-center justify-between py-6">
         <span className="font-display font-extrabold">{p.name}</span>
         <nav className="flex items-center gap-5 text-sm text-mute">
@@ -284,6 +300,22 @@ export default function App() {
           </div>
         </Reveal>
 
+        <Reveal id="journey" className="py-16">
+          <H2>Journey</H2>
+          <ol className="relative max-w-3xl pl-8">
+            <span className="tl-line absolute bottom-2 left-[7px] top-2 w-0.5 bg-cobalt/40" aria-hidden="true" />
+            {timeline.map((t, i) => (
+              <li key={t._id ?? t.title} className="tl-item relative pb-8 last:pb-0" style={{ transitionDelay: `${0.3 + i * 0.2}s` }}>
+                <span className="absolute -left-8 top-1.5 h-4 w-4 rounded-full border-2 border-cobalt bg-paper" aria-hidden="true" />
+                <p className="text-sm text-mute">{t.dates}</p>
+                <h3 className="font-display text-xl font-medium">{t.title}</h3>
+                {t.org && <p className="text-mute">{t.org}</p>}
+                {t.text && <p className="mt-2">{t.text}</p>}
+              </li>
+            ))}
+          </ol>
+        </Reveal>
+
         <Reveal id="projects" className="py-16">
           <H2>Projects</H2>
           {projects.length === 0 ? (
@@ -315,6 +347,20 @@ export default function App() {
             ))}
           </dl>
         </Reveal>
+
+        {quotes.length > 0 && (
+          <Reveal id="testimonials" className="py-16">
+            <H2>Kind words</H2>
+            <div className="grid gap-6 md:grid-cols-2">
+              {quotes.map((q) => (
+                <figure key={q._id} className="rounded-lg bg-card p-6 shadow-sm">
+                  <blockquote>“{q.quote}”</blockquote>
+                  <figcaption className="mt-4 text-sm text-mute"><strong className="text-ink">{q.name}</strong>{q.role ? `, ${q.role}` : ""}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </Reveal>
+        )}
 
         <Reveal id="contact" className="py-16">
           <H2>Contact</H2>

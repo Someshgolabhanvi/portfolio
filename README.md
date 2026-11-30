@@ -22,6 +22,7 @@ Personal portfolio of Somesh S Golabhanvi, a Full Stack Developer (MERN). It is 
 - Tabs for Projects, Experience, Messages, Site content (About text and skills), and Stats
 - Privacy-friendly stats: daily page views and resume downloads, with no cookies, IP addresses or personal data
 - Live preview while adding a project, tech chips, and two-step delete
+- Unanswered-questions list: shows what visitors asked the assistant that my content could not answer, so I can fill the gaps
 
 ## Architecture
 
@@ -64,6 +65,7 @@ Solid lines are built. Dashed lines are planned.
 | `GET /api/github` | public | Recent public repositories, cached for an hour |
 | `POST /api/chat` | public, rate limited | Streams an AI answer built from the portfolio content |
 | `GET` public, write admin: `/api/timeline`, `/api/testimonials` | mixed | Timeline and testimonials |
+| `GET /api/unanswered`, `DELETE /api/unanswered/:id` | admin | Questions the assistant could not answer (deleted automatically after 90 days) |
 | `GET /api/messages`, `DELETE /api/messages/:id` | admin | Read and remove messages |
 
 ## Design decisions
@@ -119,6 +121,17 @@ npm run dev              # http://localhost:5173
 
 The client needs one variable, `VITE_API_URL`, set to the API address in production.
 
+## What I learned building this
+
+- **Front end:** React 19 with TypeScript, Tailwind v4 theme tokens for light and dark mode, accessible animation (reduced motion, keyboard focus, ARIA), a command palette, and scroll and pointer effects
+- **API design:** Express middleware, an async route wrapper with centralised error handling, schema validation with Zod, and reusable CRUD routes
+- **Security:** JWT auth, bcrypt, SHA-256 hashed one-time reset tokens, rate limiting, CORS allow-lists, trust-proxy settings behind a host's proxy, and keeping secrets out of the browser and out of Git
+- **MongoDB:** Atlas network access and database users, Mongoose models, upserts, and TTL indexes for automatic cleanup
+- **AI features:** calling an OpenAI-compatible LLM API, streaming a response to the browser, prompt design with guardrails, and doing date arithmetic on the server because models have no clock and are unreliable at it
+- **Cost and abuse control:** per-visitor and daily limits, input size caps, and short-lived caching of the content sent to the model
+- **Deployment:** Vercel with build-time environment variables, Render, uptime monitoring against free-tier sleep, transactional email with Resend, and debugging real build errors (TypeScript config, dev dependencies, database allow-lists)
+- **Sharing and search:** Open Graph tags, structured data, `robots.txt`, and a sitemap
+
 ## Roadmap
 
 - [x] Responsive animated site with light and dark themes
@@ -128,4 +141,5 @@ The client needs one variable, `VITE_API_URL`, set to the API address in product
 - [x] Deployed on Vercel, Render, and MongoDB Atlas
 - [x] "Ask about Somesh" AI assistant
 - [x] Career timeline and testimonials
-- [ ] Custom domain
+- [x] Unanswered-questions list for the assistant
+- [x] Public repository

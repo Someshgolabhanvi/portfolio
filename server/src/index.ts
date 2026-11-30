@@ -23,6 +23,10 @@ const Timeline = mongoose.model("Timeline", new mongoose.Schema({
 const Testimonial = mongoose.model("Testimonial", new mongoose.Schema({
   name: { type: String, required: true }, role: String, quote: { type: String, required: true }, order: { type: Number, default: 0 },
 }, { timestamps: true }));
+const Unanswered = mongoose.model("Unanswered", new mongoose.Schema({
+  key: { type: String, unique: true }, question: String, snippet: String, count: { type: Number, default: 0 },
+  lastAt: { type: Date, default: Date.now, index: { expires: 60 * 60 * 24 * 90 } }, // removed automatically after 90 days
+}));
 const Settings = mongoose.model("Settings", new mongoose.Schema({
   key: { type: String, unique: true }, about: [String], careerStart: String, skills: [{ group: String, items: [String], _id: false }],
 }, { timestamps: true }));
@@ -254,7 +258,7 @@ ${await portfolioFacts()}`;
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("X-Accel-Buffering", "no");
   const reader = up.body.getReader(), dec = new TextDecoder();
-  let buf = "";
+  let buf = "", full = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -266,7 +270,7 @@ ${await portfolioFacts()}`;
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
         if (data === "[DONE]") continue;
-        try { const t = JSON.parse(data).choices?.[0]?.delta?.content; if (t) res.write(t); } catch { /* incomplete line */ }
+        try { const t = JSON.parse(data).choices?.[0]?.delta?.content; if (t) { res.write(t); full += t; } } catch { /* incomplete line */ }
       }
     }
   } catch (e) {
@@ -274,6 +278,15 @@ ${await portfolioFacts()}`;
       console.error("Chat stream failed:", (e as Error).message);
       if (!res.writableEnded) res.write("\n\n(Sorry, something went wrong. Please try again.)");
     }
+  }
+  // Remember questions the assistant could not answer, so they can be filled in from the admin page
+  const question = r.data.messages.at(-1)!.content;
+  if (/\b(do not know|don't know|not listed|not in (the|his)|contact form|can only help|no information)/i.test(full) && !/contact|email|reach/i.test(question)) {
+    Unanswered.updateOne(
+      { key: question.toLowerCase().replace(/\s+/g, " ").slice(0, 200) },
+      { $set: { question, snippet: full.slice(0, 200), lastAt: new Date() }, $inc: { count: 1 } },
+      { upsert: true },
+    ).catch((e) => console.error("Unanswered log failed:", e.message));
   }
   res.end();
 }));
@@ -306,6 +319,14 @@ app.get("/api/github", route(async (_req, res) => {
   }));
   ghCache = { at: Date.now(), data };
   res.json(data);
+}));
+
+app.get("/api/unanswered", requireAuth, route(async (_req, res) => { res.json(await Unanswered.find().sort({ lastAt: -1 }).limit(100)); }));
+app.delete("/api/unanswered/:id", requireAuth, route(async (req, res) => {
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid id" });
+  if (!(await Unanswered.findByIdAndDelete(id))) return res.status(404).json({ error: "Not found" });
+  res.status(204).end();
 }));
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));

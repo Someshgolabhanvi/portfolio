@@ -22,6 +22,7 @@ Personal portfolio of Somesh S Golabhanvi, a Full Stack Developer (MERN). It is 
 - Tabs for Projects, Experience, Messages, Site content (About text and skills), and Stats
 - Privacy-friendly stats: daily page views and resume downloads, with no cookies, IP addresses or personal data
 - Live preview while adding a project, tech chips, and two-step delete
+- Resume upload: replace the downloadable PDF from the admin page, with a fallback to the built-in file
 - Unanswered-questions list: shows what visitors asked the assistant that my content could not answer, so I can fill the gaps
 
 ## Architecture
@@ -66,6 +67,8 @@ Solid lines are built. Dashed lines are planned.
 | `POST /api/chat` | public, rate limited | Streams an AI answer built from the portfolio content |
 | `GET` public, write admin: `/api/timeline`, `/api/testimonials` | mixed | Timeline and testimonials |
 | `GET /api/unanswered`, `DELETE /api/unanswered/:id` | admin | Questions the assistant could not answer (deleted automatically after 90 days) |
+| `GET /api/resume` | public | The uploaded resume PDF (the site falls back to a built-in file if none) |
+| `PUT`, `DELETE /api/resume` | admin | Replace or remove the uploaded resume (PDF, up to 2 MB) |
 | `GET /api/messages`, `DELETE /api/messages/:id` | admin | Read and remove messages |
 
 ## Design decisions

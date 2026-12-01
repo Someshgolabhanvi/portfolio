@@ -27,8 +27,11 @@ const Unanswered = mongoose.model("Unanswered", new mongoose.Schema({
   key: { type: String, unique: true }, question: String, snippet: String, count: { type: Number, default: 0 },
   lastAt: { type: Date, default: Date.now, index: { expires: 60 * 60 * 24 * 90 } }, // removed automatically after 90 days
 }));
+const ResumeFile = mongoose.model("ResumeFile", new mongoose.Schema({
+  key: { type: String, unique: true }, data: Buffer, size: Number,
+}, { timestamps: true }));
 const Settings = mongoose.model("Settings", new mongoose.Schema({
-  key: { type: String, unique: true }, about: [String], careerStart: String, skills: [{ group: String, items: [String], _id: false }],
+  key: { type: String, unique: true }, about: [String], careerStart: String, resumeAt: Date, skills: [{ group: String, items: [String], _id: false }],
 }, { timestamps: true }));
 
 const Stat = mongoose.model("Stat", new mongoose.Schema({
@@ -307,14 +310,17 @@ app.get("/api/stats", requireAuth, route(async (_req, res) => {
 // Recent public GitHub repositories, cached for an hour so GitHub's rate limit is never an issue
 let ghCache: { at: number; data: unknown[] } | null = null;
 app.get("/api/github", route(async (_req, res) => {
-  if (ghCache && Date.now() - ghCache.at < 3600e3) return res.json(ghCache.data);
+  if (ghCache && Date.now() - ghCache.at < 10 * 60e3) return res.json(ghCache.data);
   const user = process.env.GITHUB_USER || "Someshgolabhanvi";
-  const r = await fetch(`https://api.github.com/users/${user}/repos?sort=updated&per_page=12`, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "portfolio" },
-  });
-  if (!r.ok) return res.json(ghCache?.data ?? []);
+  const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "portfolio" };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`; // optional: raises GitHub's rate limit
+  const r = await fetch(`https://api.github.com/users/${user}/repos?sort=pushed&per_page=30`, { headers });
+  if (!r.ok) {
+    console.error("GitHub API error:", r.status, "rate limit remaining:", r.headers.get("x-ratelimit-remaining"));
+    return res.json(ghCache?.data ?? []); // keep showing the last good list
+  }
   const repos = (await r.json()) as any[];
-  const data = repos.filter((x) => !x.fork).slice(0, 6).map((x) => ({
+  const data = repos.filter((x) => !x.fork && !x.archived).slice(0, Number(process.env.GITHUB_REPO_COUNT) || 3).map((x) => ({
     name: x.name, description: x.description, url: x.html_url, stars: x.stargazers_count, language: x.language,
   }));
   ghCache = { at: Date.now(), data };
@@ -329,9 +335,36 @@ app.delete("/api/unanswered/:id", requireAuth, route(async (req, res) => {
   res.status(204).end();
 }));
 
+// Resume: the admin uploads a PDF, stored in MongoDB; the site links to it and falls back to the built-in file
+app.get("/api/resume", route(async (_req, res) => {
+  const doc = await ResumeFile.findOne({ key: "resume" });
+  if (!doc) return res.status(404).json({ error: "No resume uploaded" });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", 'inline; filename="Somesh_S_Golabhanvi_Resume.pdf"');
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "no-cache");
+  res.send(doc.data);
+}));
+app.put("/api/resume", requireAuth, express.raw({ type: "application/pdf", limit: "2mb" }), route(async (req, res) => {
+  const b = req.body;
+  if (!Buffer.isBuffer(b) || b.length < 100 || b.subarray(0, 5).toString() !== "%PDF-") {
+    return res.status(400).json({ error: "Please upload a PDF file of up to 2 MB" });
+  }
+  await ResumeFile.findOneAndUpdate({ key: "resume" }, { data: b, size: b.length }, { upsert: true });
+  const resumeAt = new Date();
+  await Settings.updateOne({ key: "site" }, { $set: { resumeAt } }, { upsert: true });
+  res.json({ ok: true, resumeAt, size: b.length });
+}));
+app.delete("/api/resume", requireAuth, route(async (_req, res) => {
+  await ResumeFile.deleteOne({ key: "resume" });
+  await Settings.updateOne({ key: "site" }, { $unset: { resumeAt: "" } });
+  res.status(204).end();
+}));
+
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err.message);
+  if ((err as any).status === 413) return res.status(413).json({ error: "The file is too large (2 MB at most)" });
   res.status(500).json({ error: "Something went wrong" });
 });
 

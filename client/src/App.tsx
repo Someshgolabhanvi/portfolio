@@ -165,13 +165,15 @@ export default function App() {
 
   // About text and skills from the API; if unreachable or empty, keep the ones in profile.ts
   const [about, setAbout] = useState<string[]>(p.about);
+  const [resumeUrl, setResumeUrl] = useState(p.links.resume);
   const [skills, setSkills] = useState<[string, string[]][]>(Object.entries(p.skills));
   const chips = [...new Set(skills.flatMap(([, v]) => v))];
   useEffect(() => {
     const base = import.meta.env.VITE_API_URL ?? "";
     fetch(`${base}/api/settings`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d: { about?: string[]; skills?: { group: string; items: string[] }[] }) => {
+      .then((d: { about?: string[]; resumeAt?: string; skills?: { group: string; items: string[] }[] }) => {
+        if (d.resumeAt) setResumeUrl(`${base}/api/resume?v=${encodeURIComponent(d.resumeAt)}`);
         if (d.about?.length) setAbout(d.about);
         if (d.skills?.length) setSkills(d.skills.map((s) => [s.group, s.items]));
       })
@@ -222,7 +224,7 @@ export default function App() {
   const open = (url: string) => () => window.open(url, "_blank", "noopener");
   const cmds: Cmd[] = [
     ...["about", "work", "journey", "projects", "skills", "contact"].map((id) => ({ label: `Go to ${id[0].toUpperCase() + id.slice(1)}`, group: "Navigate", run: go(id) })),
-    { label: "Open resume", group: "Links", run: () => { track("resume"); window.open(p.links.resume, "_blank", "noopener"); } },
+    { label: "Open resume", group: "Links", run: () => { track("resume"); window.open(resumeUrl, "_blank", "noopener"); } },
     { label: "Open GitHub", group: "Links", run: open(p.links.github) },
     { label: "Open LinkedIn", group: "Links", run: open(p.links.linkedin) },
     { label: "Ask the AI assistant", group: "Actions", run: () => window.dispatchEvent(new Event("open-chat")) },
@@ -260,7 +262,7 @@ export default function App() {
             <p className="word mt-6 max-w-prose text-lg text-mute" style={{ animationDelay: "1s" }}>{p.intro}</p>
             <div className="fade-up mt-8 flex flex-wrap gap-6" style={{ animationDelay: "1.2s" }}>
               <Magnetic><a href="#contact" className="rounded-md bg-cobalt px-5 py-3 font-medium text-oncobalt">Get in touch</a></Magnetic>
-              <Magnetic><a href={p.links.resume} target="_blank" rel="noopener noreferrer" onClick={() => track("resume")} className="rounded-md border border-ink/30 px-5 py-3 font-medium">Download resume</a></Magnetic>
+              <Magnetic><a href={resumeUrl} target="_blank" rel="noopener noreferrer" onClick={() => track("resume")} className="rounded-md border border-ink/30 px-5 py-3 font-medium">Download resume</a></Magnetic>
             </div>
             <p className="mt-4 text-sm text-mute">{p.location}. {p.availability}.</p>
           </div>

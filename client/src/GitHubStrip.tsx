@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { profile } from "./data/profile";
 
 type Repo = { name: string; description: string | null; url: string; stars: number; language: string | null };
 
@@ -7,7 +8,7 @@ export default function GitHubStrip() {
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/github`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => { if (Array.isArray(d)) setRepos(d); })
+      .then((d) => { if (Array.isArray(d)) setRepos(d.slice(0, 3)); })
       .catch(() => {});
   }, []);
   if (!repos.length) return null;
@@ -25,6 +26,7 @@ export default function GitHubStrip() {
           </li>
         ))}
       </ul>
+      <a href={profile.links.github} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-medium text-cobalt hover:underline">See all repositories on GitHub</a>
     </div>
   );
 }

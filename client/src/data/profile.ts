@@ -29,9 +29,8 @@ export const profile = {
     ],
   },
   about: [
-    "I joined AVO Automation as a product development engineer in the integration team. Our product is a test automation tool, and my job is to connect it with the tools our clients already use: Jira, Zephyr Scale, Xray and Azure DevOps.",
-    "I work in JavaScript across the MERN stack, mostly on Node.js and Express, and I build the React screens that go with them. I care about code that stays fast with large projects, reusable components and a clear structure.",
-    "Next, I am building AI-powered features into full-stack products.",
+    "Software Development Engineer with 2.5 years of experience designing, developing, testing and maintaining enterprise SaaS applications using React, TypeScript, Node.js and Express.js. Strong in REST API integration, JWT-based authentication, third-party enterprise integrations (Jira,Zephyr Scale, Xray, Azure DevOps), API performance optimization and production troubleshooting. Experienced in building scalable frontendand backend solutions, writing unit and integration tests, and working in Agile/Scrum teams with end-to-end ownership of feature delivery andproduction support.",
+    "Currently expanding into AI-powered application development (RAG, LangChain, LangGraph, embeddings, vector databases)"
   ],
   skills: {
     Backend: ["JavaScript", "Node.js", "Express.js", "REST", "GraphQL", "WebSockets", "Caching"],
